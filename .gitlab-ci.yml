@@ -15,55 +15,35 @@ variables:
 
 default:
   # Python version of the production deployment, image includes uv and build dependencies (e.g., for mysqlclient)
-  image: ghcr.io/astral-sh/uv:python3.13-trixie
+  # Pinned (as in the Solver repository), so all jobs of a pipeline use the same Python and Renovate tests each update
+  image: ghcr.io/astral-sh/uv:0.13.7-python3.13-trixie
   # Allow GitLab to cancel pipelines made redundant by newer commits on the same branch
   interruptible: true
-  # The virtualenv is built by the installation job only, all other jobs just use it
-  # Key it on the core requirements to not mix up virtualenvs for different requirements
-  # (GitLab supports at most two files here, hence all jobs additionally check a fingerprint of all inputs, see below)
+
+# Jobs using the virtualenv built by the installation job of the same pipeline, which passes it on as an artifact
+# (unlike a cache, an artifact can neither be overwritten by another pipeline nor be missing on another runner)
+# Use the virtualenv independent of its location: activate and the installed scripts (e.g., coverage) contain
+# the absolute path it was built at, hence only use its Python and run tools as modules (python -m ...)
+.venv:
+  needs:
+    - installation
+  before_script:
+    - export PATH="$CI_PROJECT_DIR/venv/bin:$PATH"
+
+installation:
+  stage: setup
+  # The caches only speed up building the virtualenv, no other job needs them
   cache:
-    - &venv_cache
-      key:
+    # Keyed on the core requirements to rarely mix up virtualenvs for different requirements
+    # (GitLab supports at most two files here, hence a fingerprint of all inputs decides whether to reuse it, see below)
+    - key:
         files:
           - requirements/core.txt
           - requirements/mysql.txt
       paths:
         - venv/
-      policy: pull
-
-# Fingerprint of everything the virtualenv is built from (Python version, setup script, all requirements)
-# Its location is deliberately not part of it, as it differs, e.g., between concurrent runner slots
-.venv_fingerprint:
-  script:
-    - VENV_FINGERPRINT=$( (python -VV; cat Utils/setup.sh requirements.txt requirements/*.txt) | sha256sum | cut -d ' ' -f 1)
-
-# Use the virtualenv independent of its location: activate and the installed scripts (e.g., coverage) contain
-# the absolute path it was built at, hence only use its Python and run tools as modules (python -m ...)
-.venv_use:
-  script:
-    - export PATH="$CI_PROJECT_DIR/venv/bin:$PATH"
-
-# Jobs using the virtualenv built by the installation job
-.venv:
-  needs:
-    - installation
-  before_script:
-    - !reference [ .venv_fingerprint, script ]
-    # The cache may have been overwritten in the meantime (e.g., by a concurrent pipeline with a different configuration)
-    - |
-      if [ "$(cat venv/.fingerprint 2>/dev/null)" != "$VENV_FINGERPRINT" ]; then
-        echo "Cached virtualenv does not match the configuration of this pipeline, please retry the installation job"
-        exit 1
-      fi
-    - !reference [ .venv_use, script ]
-
-installation:
-  stage: setup
-  cache:
-    - <<: *venv_cache
       policy: pull-push
-    # Downloaded packages only speed up rebuilding the virtualenv, hence no other job needs them
-    # (pip's cache is content-addressed, so one cache can safely be shared by all requirements)
+    # pip's cache is content-addressed, so one cache can safely be shared by all requirements
     - key: pip
       paths:
         - .cache/pip
@@ -72,8 +52,11 @@ installation:
     - python -V  # Print out python version for debugging
     - apt-get -qq update
     - apt-get -qq install -y --no-install-recommends gettext
+    # Fingerprint of everything the virtualenv is built from (Python version, setup script, all requirements)
+    # Its location is deliberately not part of it, as it differs, e.g., between concurrent runner slots
+    - VENV_FINGERPRINT=$( (python -VV; cat Utils/setup.sh requirements.txt requirements/*.txt) | sha256sum | cut -d ' ' -f 1)
     # Only reuse a cached virtualenv built from the same configuration, rebuild it from scratch otherwise
-    - !reference [ .venv_fingerprint, script ]
+    # (the cache may come from another pipeline with different requirements under the same key)
     - |
       if [ "$(cat venv/.fingerprint 2>/dev/null)" = "$VENV_FINGERPRINT" ]; then
         echo "Reusing cached virtualenv"
@@ -88,12 +71,13 @@ installation:
         echo "$VENV_FINGERPRINT" > venv/.fingerprint
       fi
   artifacts:
-    # Compiled translations are not part of the repository but needed by later jobs (e.g., tests)
     paths:
+      - venv/
+      # Compiled translations are not part of the repository but needed by later jobs (e.g., tests)
       - "**/locale/**/*.mo"
     exclude:
-      # Translations of installed packages are already part of the cached virtualenv
-      - "venv/**/*"
+      # Bytecode is recreated on demand, hence not worth its size
+      - "venv/**/__pycache__/**/*"
     expire_in: 1 day
 
 migrations:
@@ -198,7 +182,6 @@ pages:
   # Do not cancel a running deployment
   interruptible: false
   # Only publishes the lint results, hence needs neither the virtualenv nor any artifacts besides those of lint
-  cache: [ ]
   needs:
     - lint
   script:
