@@ -16,7 +16,7 @@ variables:
 default:
   # Python version of the production deployment, image includes uv and build dependencies (e.g., for mysqlclient)
   # Pinned (as in the Solver repository), so all jobs of a pipeline use the same Python and Renovate tests each update
-  image: ghcr.io/astral-sh/uv:0.13.7-python3.13-trixie
+  image: ghcr.io/astral-sh/uv:0.13.13-python3.13-trixie
   # Allow GitLab to cancel pipelines made redundant by newer commits on the same branch
   interruptible: true
 
