@@ -5,7 +5,7 @@ django-betterforms==3.0.0
 django-bootstrap-datepicker-plus==6.0.0
 django-bootstrap5==26.4
 django-compressor==4.7.0
-django-debug-toolbar==8.0.0
+django-debug-toolbar==9.0.0
 django-fontawesome-6==1.0.0.0  # Provides an icon field for models and forms as well as handy shortcuts to render icons
 django-libsass==0.9
 django-registration-redux==2.13
