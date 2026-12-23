@@ -5,7 +5,7 @@ First off, thanks for taking the time to contribute!
 The following is a set of guidelines for contributing to AKPlanning. These are mostly guidelines, not rules. Use your
 best judgment, and feel free to propose changes to this document in a pull request.
 
-#### Table Of Contents
+## Table Of Contents
 
 [Code of Conduct](#code-of-conduct)
 
@@ -26,8 +26,8 @@ best judgment, and feel free to propose changes to this document in a pull reque
 
 ## Code of Conduct
 
-This project has a [Code of Conduct](CODE_OF_CONDUCT.md). By participating, you are expected to uphold this code. Please
-report unacceptable behavior to [the current maintainers](CONTRIBUTORS.md).
+This project has a [Code of Conduct](https://gitlab.fachschaften.org/kif/akplanning/-/blob/main/CODE_OF_CONDUCT.md). By participating, you are expected to uphold this code. Please
+report unacceptable behavior to [the current maintainers](https://gitlab.fachschaften.org/kif/akplanning/-/blob/main/CONTRIBUTORS.md).
 
 ## How Can I Contribute?
 
