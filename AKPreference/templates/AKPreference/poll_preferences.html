@@ -34,7 +34,10 @@
     <form method="POST" class="post-form" id="poll-preferences-form"
           data-draft-key="{{ draft_storage_key }}"
           data-restored-message="{% trans 'Your unsaved choices from an earlier visit were restored in this browser. Please check them and save.' %}"
-          data-discard-label="{% trans 'Discard restored choices' %}">{% csrf_token %}
+          data-discard-label="{% trans 'Discard restored choices' %}"
+          data-cancel-confirm="{% trans 'Discard your unsaved choices?' %}"
+          data-keeps-draft>{% csrf_token %}
+        <input type="hidden" name="participant_marker" value="{{ participant_marker }}">
         {{ form.management_form }}
         {% bootstrap_formset_errors form %}
 
@@ -99,7 +102,7 @@
             {% fa6_icon "check" 'fas' %} {% trans "Save" %}
         </button>
 
-        <a href="{% url 'poll:overview' event_slug=event.slug %}" class="btn btn-secondary">
+        <a href="{% url 'poll:overview' event_slug=event.slug %}" class="btn btn-secondary" data-poll-cancel>
             {% fa6_icon "times" 'fas' %} {% trans "Cancel" %}
         </a>
     </form>

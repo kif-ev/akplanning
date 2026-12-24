@@ -1,7 +1,9 @@
+# pylint: disable=too-many-lines
 import uuid
 from datetime import timedelta
 
 from django.contrib import admin
+from django.contrib.auth import get_user_model
 from django.contrib.messages import get_messages
 from django.core.exceptions import ValidationError
 from django.test import RequestFactory, TestCase, override_settings
@@ -14,8 +16,8 @@ from AKPreference.admin import EventParticipantAdmin
 from AKPreference.checks import check_base_url
 from AKPreference.forms import EventParticipantForm
 from AKPreference.models import AKPreference, EventParticipant
-from AKPreference.views import discard_drafts_key, draft_storage_key, draft_storage_prefix, saved_drafts_key, \
-    uuid_key
+from AKPreference.views import discard_drafts_key, draft_storage_key, draft_storage_prefix, participant_marker, \
+    saved_drafts_key, uuid_key
 from AKSolverInterface.lookup import lookup_participants
 from AKSolverInterface.serializers import ExportEventSerializer
 
@@ -79,6 +81,7 @@ class EnterPreferencesTrashedAKTests(TestCase):
         Build the POST data of the formset, each row is a tuple (preference id or None, AK id, preference level)
         """
         data = {
+            'participant_marker': participant_marker(self.participant.uuid),
             'form-TOTAL_FORMS': str(len(rows)),
             'form-INITIAL_FORMS': str(initial_forms),
             'form-MIN_NUM_FORMS': '0',
@@ -274,6 +277,7 @@ class ParticipantAKOwnerTests(TestCase):
 
         # Submitted preferences for owned AKs are not saved
         response = self.client.post(url, {
+            'participant_marker': participant_marker(participant.uuid),
             'form-TOTAL_FORMS': '1', 'form-INITIAL_FORMS': '0', 'form-MIN_NUM_FORMS': '0',
             'form-MAX_NUM_FORMS': '1000', 'form-0-event': self.event.pk, 'form-0-participant': participant.pk,
             'form-0-ak': 1, 'form-0-preference': 2,
@@ -350,6 +354,7 @@ class RequiredPreferenceTests(TestCase):
         Submit the formset, each row is a tuple (preference id or None, AK id, preference level)
         """
         data = {
+            'participant_marker': participant_marker(self.participant.uuid),
             'form-TOTAL_FORMS': str(len(rows)),
             'form-INITIAL_FORMS': str(initial_forms),
             'form-MIN_NUM_FORMS': '0',
@@ -566,6 +571,20 @@ class ResumePollTests(TestCase):
         self.assertTrue(response.context['replaces_other_participant'])
         self.assertEqual(self.client.session[uuid_key(self.event)], str(other.uuid))
 
+    def test_resume_with_deleted_participant_in_session(self):
+        """
+        Test: A participant in the session that no longer exists is not reported as being replaced,
+        and removed from the session
+        """
+        other = EventParticipant.objects.create(event=self.event, name="Other")
+        self._set_session_participant(other)
+        other.delete()
+        response = self.client.get(self._resume_url(self.participant.uuid))
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context['replaces_other_participant'])
+        self.assertNotContains(response, "You already started the poll in this browser")
+        self.assertNotIn(uuid_key(self.event), self.client.session)
+
     def test_resume_replaces_other_participant_after_confirmation(self):
         """
         Test: Confirming replaces another participant stored in the session
@@ -663,6 +682,7 @@ class PreferenceDraftTests(TestCase):
 
     def _post(self, preference):
         return self.client.post(self.url, {
+            'participant_marker': participant_marker(self.participant.uuid),
             'form-TOTAL_FORMS': '2',
             'form-INITIAL_FORMS': '0',
             'form-MIN_NUM_FORMS': '0',
@@ -748,6 +768,7 @@ class PreferenceDraftTests(TestCase):
         """
         AKPreference.objects.create(event=self.event, participant=self.participant, ak_id=1, preference=1)
         response = self.client.post(self.url, {
+            'participant_marker': participant_marker(self.participant.uuid),
             'form-TOTAL_FORMS': '2',
             'form-INITIAL_FORMS': '1',
             'form-MIN_NUM_FORMS': '0',
@@ -759,8 +780,9 @@ class PreferenceDraftTests(TestCase):
             'form-1-preference': 5,
         })
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'data-poll-ak="1"\n                     data-saved-preference="1"')
-        self.assertContains(response, 'data-poll-ak="4"\n                     data-saved-preference="0"')
+        # Independent of the whitespace in the template
+        self.assertRegex(response.content.decode(), r'data-poll-ak="1"\s+data-saved-preference="1"')
+        self.assertRegex(response.content.decode(), r'data-poll-ak="4"\s+data-saved-preference="0"')
 
 
 class DeleteParticipantTests(TestCase):
@@ -781,17 +803,26 @@ class DeleteParticipantTests(TestCase):
         self.delete_url = reverse('poll:participant-delete', kwargs={'event_slug': self.event.slug})
         self.deleted_url = reverse('poll:deleted', kwargs={'event_slug': self.event.slug})
 
+    def _marker(self, participant=None):
+        return {'participant_marker': participant_marker((participant or self.participant).uuid)}
+
     def test_delete(self):
         """
-        Test: Deleting removes participant and preferences, clears the session and shows a success message
+        Test: Deleting removes participant and preferences, clears the session and shows the confirmation once
         """
-        response = self.client.post(self.delete_url)
+        response = self.client.post(self.delete_url, self._marker())
         self.assertRedirects(response, self.deleted_url, fetch_redirect_response=False)
         self.assertFalse(EventParticipant.objects.filter(pk=self.participant.pk).exists())
         self.assertFalse(AKPreference.objects.filter(participant_id=self.participant.pk).exists())
         self.assertNotIn(uuid_key(self.event), self.client.session)
-        successes = [m for m in get_messages(response.wsgi_request) if m.level_tag == 'success']
-        self.assertEqual(len(successes), 1)
+        response = self.client.get(self.deleted_url)
+        self.assertContains(response, "Your information and preferences were deleted.", count=1)
+
+    def test_deleted_page_only_shown(self):
+        """
+        Test: The confirmation page cannot be submitted
+        """
+        self.assertEqual(self.client.post(self.deleted_url).status_code, 405)
 
     def test_drafts_discarded_after_deletion(self):
         """
@@ -799,7 +830,7 @@ class DeleteParticipantTests(TestCase):
         """
         self.assertNotContains(self.client.get(self.delete_url), 'data-draft-prefix')
         prefix = draft_storage_prefix(self.event, self.participant.uuid)
-        self.client.post(self.delete_url)
+        self.client.post(self.delete_url, self._marker())
         response = self.client.get(self.deleted_url)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, f'data-draft-prefix="{prefix}"')
@@ -821,10 +852,140 @@ class DeleteParticipantTests(TestCase):
         self.assertNotIn(discard_drafts_key(self.event), self.client.session)
 
 
+class SwitchedParticipantTests(TestCase):
+    """
+    Tests for submitting forms that were shown for another participant than the one now in the session
+    (e.g., after opening the personal link of another participant in another tab)
+    """
+    fixtures = ['model.json']
+
+    def setUp(self):
+        self.event = Event.objects.get(slug='kif42')
+        self.event.poll_hidden = False
+        self.event.save()
+        self.first = EventParticipant.objects.create(event=self.event, name="First", institution="Uni A")
+        self.second = EventParticipant.objects.create(event=self.event, name="Second", institution="Uni B")
+        AKPreference.objects.create(event=self.event, participant=self.second, ak_id=1, preference=1)
+        self.overview_url = reverse('poll:overview', kwargs={'event_slug': self.event.slug})
+        self.preferences_url = reverse('poll:preferences-enter',
+                                       kwargs={'event_slug': self.event.slug, 'category_pk': 4})
+        self.update_url = reverse('poll:participant-update', kwargs={'event_slug': self.event.slug})
+        self.delete_url = reverse('poll:participant-delete', kwargs={'event_slug': self.event.slug})
+        self._set_session_participant(self.first)
+
+    def _set_session_participant(self, participant):
+        session = self.client.session
+        session[uuid_key(self.event)] = str(participant.uuid)
+        session.save()
+
+    def _assert_rejected(self, response):
+        self.assertRedirects(response, self.overview_url, fetch_redirect_response=False)
+        warnings = [m for m in get_messages(response.wsgi_request) if m.level_tag == 'warning']
+        self.assertEqual(len(warnings), 1)
+
+    def test_forms_contain_marker(self):
+        """
+        Test: The forms contain the marker of the participant they are shown for
+        """
+        marker = participant_marker(self.first.uuid)
+        for url in [self.preferences_url, self.update_url, self.delete_url]:
+            with self.subTest(url=url):
+                self.assertContains(self.client.get(url),
+                                    f'<input type="hidden" name="participant_marker" value="{marker}">')
+
+    def test_delete_form_of_other_participant(self):
+        """
+        Test: A delete form shown for the first participant does not delete the second one
+        """
+        self._set_session_participant(self.second)
+        self._assert_rejected(self.client.post(self.delete_url,
+                                               {'participant_marker': participant_marker(self.first.uuid)}))
+        self.assertTrue(EventParticipant.objects.filter(pk=self.second.pk).exists())
+        self.assertTrue(EventParticipant.objects.filter(pk=self.first.pk).exists())
+        self.assertNotIn(discard_drafts_key(self.event), self.client.session)
+
+    def test_update_form_of_other_participant(self):
+        """
+        Test: An update form shown for the first participant does not change the second one
+        """
+        self._set_session_participant(self.second)
+        self._assert_rejected(self.client.post(self.update_url, {
+            'participant_marker': participant_marker(self.first.uuid), 'name': "First", 'institution': "Uni A",
+        }))
+        self.second.refresh_from_db()
+        self.assertEqual((self.second.name, self.second.institution), ("Second", "Uni B"))
+
+    def test_preferences_form_of_other_participant(self):
+        """
+        Test: A preferences form shown for the first participant does not save preferences for the second one
+        and does not let the overview discard the draft of the second one
+        """
+        self._set_session_participant(self.second)
+        self._assert_rejected(self.client.post(self.preferences_url, {
+            'participant_marker': participant_marker(self.first.uuid),
+            'form-TOTAL_FORMS': '2', 'form-INITIAL_FORMS': '0', 'form-MIN_NUM_FORMS': '0',
+            'form-MAX_NUM_FORMS': '1000', 'form-0-ak': 1, 'form-0-preference': 2,
+            'form-1-ak': 4, 'form-1-preference': 2,
+        }))
+        self.assertCountEqual(self.second.akpreference_set.values_list('ak', 'preference'), [(1, 1)])
+        self.assertFalse(self.first.akpreference_set.exists())
+        self.assertNotIn(saved_drafts_key(self.event), self.client.session)
+
+    def test_submit_without_marker(self):
+        """
+        Test: Submissions without marker are rejected
+        """
+        self._assert_rejected(self.client.post(self.delete_url))
+        self.assertTrue(EventParticipant.objects.filter(pk=self.first.pk).exists())
+
+    def test_delete_request_rejected(self):
+        """
+        Test: DELETE requests (without form data) do not delete the participant
+        """
+        self._assert_rejected(self.client.delete(self.delete_url))
+        self.assertTrue(EventParticipant.objects.filter(pk=self.first.pk).exists())
+
+
+class ParticipantUUIDExposureTests(TestCase):
+    """
+    Tests that the uuid of participants (which grants access to the poll, see ResumePollView) is not exposed
+    """
+    fixtures = ['model.json']
+
+    def setUp(self):
+        self.event = Event.objects.get(slug='kif42')
+        self.participant = EventParticipant.objects.create(event=self.event, name="Victim", institution="Uni X")
+        self.export_url = f"/{self.event.slug}/api/solver-export/"
+
+    def test_str_does_not_contain_uuid(self):
+        """
+        Test: The string representation (used e.g. in the solver export) does not contain the uuid
+        """
+        self.assertNotIn(str(self.participant.uuid), str(self.participant))
+        self.assertEqual(str(self.participant), f"Victim (Uni X) [{self.participant.pk}]")
+        anonymous = EventParticipant.objects.create(event=self.event)
+        self.assertEqual(str(anonymous), f"Anonymous {anonymous.pk}")
+
+    def test_export_api_only_for_staff(self):
+        """
+        Test: The solver export API (containing personal data of participants) is only available for staff users
+        """
+        self.assertIn(self.client.get(self.export_url).status_code, (401, 403))
+        user = get_user_model().objects.create_user(username="regular", password="password")
+        self.client.force_login(user)
+        self.assertEqual(self.client.get(self.export_url).status_code, 403)
+        user.is_staff = True
+        user.save()
+        response = self.client.get(self.export_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, str(self.participant.uuid))
+
+
 class BaseURLCheckTests(TestCase):
     """
     Tests for the system check of the configured base URL
     """
+    fixtures = ['model.json']
 
     def test_valid_base_urls(self):
         """
@@ -836,10 +997,32 @@ class BaseURLCheckTests(TestCase):
 
     def test_invalid_base_urls(self):
         """
-        Test: Base URLs without http(s) scheme or host, or with path, query, fragment or invalid port are rejected
+        Test: Base URLs without http(s) scheme or host, with path, query, fragment, credentials, whitespace
+        or invalid port, or that are not strings, are rejected
         """
         for base_url in ["ak.example.com", "ftp://ak.example.com", "https://", "https://ak.example.com/ak",
-                         "https://ak.example.com/?a=b", "https://ak.example.com/#a", "https://ak.example.com:port"]:
+                         "https://ak.example.com/?a=b", "https://ak.example.com/#a", "https://ak.example.com:port",
+                         # Dropped or normalized by urlsplit, but would end up in the links
+                         "https://ak.example.com/#", "https://ak.example.com?", " https://ak.example.com",
+                         "https://ak.example.com ", "https://user:pw@ak.example.com",
+                         # Not a string (e.g., trailing comma)
+                         ("https://ak.example.com",)]:
             with self.subTest(base_url=base_url), override_settings(BASE_URL=base_url):
                 errors = check_base_url(None)
                 self.assertEqual([error.id for error in errors], ["AKPreference.E001"])
+
+    def test_invalid_type_falls_back_to_request(self):
+        """
+        Test: A base URL that is not a string does not break the overview, the link is built from the request
+        """
+        event = Event.objects.get(slug='kif42')
+        event.poll_hidden = False
+        event.save()
+        participant = EventParticipant.objects.create(event=event, name="Participant")
+        session = self.client.session
+        session[uuid_key(event)] = str(participant.uuid)
+        session.save()
+        with override_settings(BASE_URL=("https://ak.example.com",)):
+            response = self.client.get(reverse('poll:overview', kwargs={'event_slug': event.slug}))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context['resume_url'].startswith("http://testserver/"))

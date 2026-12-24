@@ -282,6 +282,10 @@ msgstr ""
 msgid "Discard restored choices"
 msgstr "Wiederhergestellte Auswahl verwerfen"
 
+#: templates/AKPreference/poll_preferences.html:38
+msgid "Discard your unsaved choices?"
+msgstr "Deine nicht gespeicherte Auswahl verwerfen?"
+
 #: templates/AKPreference/poll_preferences.html:46
 msgid "Your AK"
 msgstr "Dein AK"
@@ -407,6 +411,16 @@ msgid ""
 msgstr ""
 "Deine Sitzung ist abgelaufen, daher konnten deine Eingaben nicht gespeichert "
 "werden. Bitte beginne von vorne."
+
+#: views.py:239
+msgid ""
+"In the meantime, this browser switched to other information (e.g., by "
+"opening a personal link in another tab). Your input was not saved, please "
+"check it again."
+msgstr ""
+"In der Zwischenzeit wurde in diesem Browser zu anderen Informationen "
+"gewechselt (z.B. durch Öffnen eines persönlichen Links in einem anderen Tab). "
+"Deine Eingaben wurden nicht gespeichert, bitte prüfe sie erneut."
 
 #: views.py:217
 msgid "Preference Poll Overview"

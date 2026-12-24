@@ -27,6 +27,7 @@
         <h2>{% trans 'AK Preference Poll' %}</h2>
     {% endblock %}
     <form method="POST" class="post-form">{% csrf_token %}
+        <input type="hidden" name="participant_marker" value="{{ participant_marker }}">
 
         <div class="text-danger mt-4 mb-4 text-center">
             <div style="font-size:10em">{% fa6_icon "eraser" %}</div>

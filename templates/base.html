@@ -50,7 +50,8 @@
             });
 
             // Remember any main form edits/changes
-            $("form.post-form :input").change(function () {
+            // (except for forms keeping unsaved changes as draft, which survive changing the language)
+            $("form.post-form:not([data-keeps-draft]) :input").change(function () {
                 if ($(this).val() != '')
                     changed_form = true;
             });
