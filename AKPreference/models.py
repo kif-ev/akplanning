@@ -37,10 +37,16 @@ class EventParticipant(models.Model):
                                              'availabilities will be used when scheduling the AKs you own.'))
 
     def __str__(self) -> str:
-        string = _("Anonymous {pk}").format(pk=self.pk) if not self.name else self.name
+        if not self.name:
+            string = _("Anonymous {pk}").format(pk=self.pk)
+        else:
+            string = self.name
         if self.institution:
             string += f" ({self.institution})"
-        string += f" [{self.uuid}]"
+        if self.name:
+            # Distinguish participants with the same name. Not the uuid: it grants access to the participant
+            # (see AKPreference.views.ResumePollView), but this string is shown e.g. in the export to the solver
+            string += f" [{self.pk}]"
         return string
 
     def clean(self):

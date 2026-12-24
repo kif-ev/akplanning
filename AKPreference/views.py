@@ -61,6 +61,23 @@ def discard_drafts_key(event):
     return f"preference_discard_drafts_{event.slug}"
 
 
+def participant_marker(participant_uuid):
+    """
+    Determine a marker identifying the given participant without revealing their uuid
+
+    Used in the keys of drafts stored in the browser (see :func:`draft_storage_prefix`) and in the forms of the poll
+    to detect submissions of forms that were shown for another participant than the one now in the session
+    (see :class:`CheckSessionForParticipantMixin`). The uuid itself grants access to the participant
+    and must therefore not be stored in plain text in the browser.
+
+    :param participant_uuid: uuid of the participant
+    :type participant_uuid: uuid.UUID | str
+    :return: marker (hex string)
+    :rtype: str
+    """
+    return hashlib.sha256(str(participant_uuid).encode()).hexdigest()[:32]
+
+
 def draft_storage_prefix(event, participant_uuid):
     """
     Determine the prefix of the keys under which the browser stores unsaved preferences
@@ -78,8 +95,7 @@ def draft_storage_prefix(event, participant_uuid):
     :return: storage key prefix
     :rtype: str
     """
-    participant_hash = hashlib.sha256(str(participant_uuid).encode()).hexdigest()[:32]
-    return f"akplanning_poll_draft:{event.slug}:{participant_hash}:"
+    return f"akplanning_poll_draft:{event.slug}:{participant_marker(participant_uuid)}:"
 
 
 def draft_storage_key(event, participant_uuid, category):
@@ -119,7 +135,8 @@ def absolute_url(request, path):
     :rtype: str
     """
     base_url = getattr(settings, "BASE_URL", None)
-    if base_url:
+    # Invalid values are reported by the system check (see AKPreference.checks.check_base_url)
+    if base_url and isinstance(base_url, str):
         return f"{base_url.rstrip('/')}{path}"
     return request.build_absolute_uri(path)
 
@@ -200,7 +217,13 @@ class CheckSessionForParticipantMixin:
     The check is done for all request methods: The session may expire or the participant may be deleted
     while a form is open, so submitted forms have to be checked as well.
     Requires the event to be loaded before (e.g., by :class:`EventSlugRedirectWhenInactiveMixin`).
+
+    The session may also switch to another participant while a form is open (e.g., by opening a personal link
+    in another tab, see :class:`ResumePollView`). Forms therefore have to include the marker of the participant
+    they were shown for (``participant_marker`` in the context, as hidden field of the same name),
+    and submissions for another participant than the one in the session are rejected.
     """
+    participant_marker_field = "participant_marker"
 
     def dispatch(self, request, *args, **kwargs):
         """
@@ -222,7 +245,23 @@ class CheckSessionForParticipantMixin:
                              _("There was an error discovering your previously entered information. "
                                "Please start again."))
             return redirect(start_url)
+        if (request.method not in ("GET", "HEAD", "OPTIONS")
+                and request.POST.get(self.participant_marker_field) != participant_marker(request.session[key])):
+            # The form was shown for another participant (or is incomplete): do not change the participant
+            # now in the session. Drafts stored in the browser are kept, since nothing was saved
+            messages.warning(request,
+                             _("In the meantime, this browser switched to other information (e.g., by opening "
+                               "a personal link in another tab). Your input was not saved, please check it again."))
+            return redirect(reverse_lazy("poll:overview", kwargs={"event_slug": self.event.slug}))
         return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        """
+        Add the marker of the participant in the session, to be included in forms
+        """
+        context = super().get_context_data(**kwargs)
+        context["participant_marker"] = participant_marker(self.request.session[uuid_key(self.event)])
+        return context
 
     def get_success_url(self):
         """
@@ -302,8 +341,8 @@ class DeleteInformationAndPreferencesView(EventSlugRedirectWhenInactiveMixin,
         participant_uuid = self.object.uuid
         response = super().form_valid(form)
         # Only now that the deletion succeeded, let the next page discard the drafts stored in the browser
+        # The confirmation is shown by the next page (see PreferencesDeletedView), so no message is added here
         self.request.session[discard_drafts_key(self.event)] = draft_storage_prefix(self.event, participant_uuid)
-        messages.success(self.request, _("Your information and preferences were deleted."))
         return response
 
     def get_object(self, queryset=...):
@@ -429,6 +468,8 @@ class PreferencesDeletedView(EventSlugRedirectWhenInactiveMixin, TemplateView):
     This is done here and not when submitting the deletion, so the drafts are kept if the deletion fails.
     """
     template_name = "AKPreference/poll_deleted.html"
+    # Only shown, never submitted (EventSlugMixin would otherwise forward POST to a non-existent handler)
+    http_method_names = ["get", "head", "options"]
 
     def get(self, request, *args, **kwargs):
         prefix = request.session.pop(discard_drafts_key(self.event), None)
@@ -471,8 +512,22 @@ class ResumePollView(EventSlugRedirectWhenInactiveMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["participant"] = self.participant
-        context["replaces_other_participant"] = uuid_key(self.event) in self.request.session
+        context["replaces_other_participant"] = self._has_other_participant_in_session()
         return context
+
+    def _has_other_participant_in_session(self):
+        """
+        Whether the session contains another (still existing) participant, which will be replaced when confirming
+
+        A uuid of a participant that no longer exists is removed from the session instead
+        """
+        key = uuid_key(self.event)
+        if key not in self.request.session:
+            return False
+        if self.event.eventparticipant_set.filter(uuid=self.request.session[key]).exists():
+            return True
+        del self.request.session[key]
+        return False
 
     def post(self, request, *args, **kwargs):
         if self._load_participant() is None:

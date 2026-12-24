@@ -8,13 +8,15 @@ from AKSolverInterface.serializers import ExportEventSerializer
 class ExportEventForSolverViewSet(viewsets.GenericViewSet):
     """
     API View: Current event, formatted to be consumed by a solver.
-    Read-only
+    Read-only, only for staff users
 
     Follows the format of the KoMa solver:
     https://github.com/Die-KoMa/ak-plan-optimierung/wiki/Input-&-output-format#input--output-format
     """
 
-    permission_classes = (permissions.DjangoModelPermissions,)
+    # Only for staff (like the export in the admin): the export contains personal data of participants,
+    # and DjangoModelPermissions does not require any permission for reading
+    permission_classes = (permissions.IsAdminUser,)
     serializer_class = ExportEventSerializer
     lookup_url_kwarg = "event_slug"
     lookup_field = "slug"
