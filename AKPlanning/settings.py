@@ -225,6 +225,12 @@ DASHBOARD_MAX_FEATURED_EVENTS = 3
 # due to FLOP inaccuracies, we subtract this small epsilon before rounding.
 EXPORT_CEIL_OFFSET_EPS = decimal.Decimal(1e-4)
 
+# Base URL of the installation (scheme and host, without path, e.g. "https://ak.example.com"),
+# used to build absolute links shown to users (e.g., the personal link to resume the preference poll).
+# If not set, the scheme and host of the current request are used,
+# which may be wrong behind a reverse proxy terminating TLS
+BASE_URL = None
+
 # Registration/login behavior
 SIMPLE_BACKEND_REDIRECT_URL = "/user/"
 LOGIN_REDIRECT_URL = SIMPLE_BACKEND_REDIRECT_URL

@@ -9,6 +9,7 @@
 
 {% block imports %}
     <link rel="stylesheet" type='text/css' href="{% static 'AKPreference/css/poll.css' %}">
+    <script src="{% static 'AKPreference/js/poll_autosave.js' %}"></script>
 {% endblock %}
 
 {% block title %}{% trans "AKs" %}: {{ event.name }} - {% trans "Preferences" %}{% endblock %}
@@ -30,7 +31,10 @@
         <h2>{% trans 'AK Preference Poll' %}</h2>
         <h3>{% trans "Enter Preferences" %}: {{ category }}</h3>
     {% endblock %}
-    <form method="POST" class="post-form">{% csrf_token %}
+    <form method="POST" class="post-form" id="poll-preferences-form"
+          data-draft-key="{{ draft_storage_key }}"
+          data-restored-message="{% trans 'Your unsaved choices from an earlier visit were restored in this browser. Please check them and save.' %}"
+          data-discard-label="{% trans 'Discard restored choices' %}">{% csrf_token %}
         {{ form.management_form }}
         {% bootstrap_formset_errors form %}
 
@@ -58,7 +62,9 @@
             {% if not f.stale %}
                 {% bootstrap_form_errors f type='non_fields' %}
                 {% bootstrap_form f exclude='preference' %}
-                <div class="container radio-group col mb-0">
+                {# The saved value (not the submitted one, if the form has errors) is used to decide which choices are unsaved #}
+                <div class="container radio-group col mb-0" data-poll-ak="{{ f.ak_obj.pk }}"
+                     data-saved-preference="{{ f.preference.initial|default_if_none:'' }}">
                     <div class="container radio-info">
                         <details>
                             <summary class="ak-header">{{ f.preference.label }}
@@ -97,4 +103,12 @@
             {% fa6_icon "times" 'fas' %} {% trans "Cancel" %}
         </a>
     </form>
+{% endblock %}
+
+{% block bottom_script %}
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            pollAutosave.initPreferenceForm(document.getElementById('poll-preferences-form'));
+        });
+    </script>
 {% endblock %}

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 18:43+0100\n"
+"POT-Creation-Date: 2026-12-24 11:21+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,71 +18,70 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: AKPreference/admin.py:63
+#: admin.py:62
 msgid "Count of saved preferences"
 msgstr "Anzahl gespeicherter Präferenzen"
 
-#: AKPreference/admin.py:79 AKPreference/views.py:327
+#: admin.py:78 views.py:485
 msgid "Anonymize participants"
 msgstr "Teilnehmende anonymisieren"
 
-#: AKPreference/models.py:14 AKPreference/models.py:96
-#: AKPreference/templates/admin/AKPreference/participant.html:9
+#: models.py:15 models.py:104 templates/admin/AKPreference/participant.html:9
 msgid "Participant"
 msgstr "Teilnehmende*r"
 
-#: AKPreference/models.py:15
+#: models.py:16
 msgid "Participants"
 msgstr "Teilnehmende"
 
-#: AKPreference/models.py:18
+#: models.py:19 templates/AKPreference/poll_resume.html:26
 msgid "Nickname"
 msgstr "Spitzname"
 
-#: AKPreference/models.py:19
+#: models.py:20
 msgid ""
 "Name to identify a participant by (in case of questions from the organizers)"
 msgstr "Name, zur Identifikation bei Rückfragen von den Organisator*innen"
 
-#: AKPreference/models.py:20
+#: models.py:21 templates/AKPreference/poll_resume.html:29
 msgid "Institution"
 msgstr "Institution"
 
-#: AKPreference/models.py:20
+#: models.py:21
 msgid "Uni etc."
 msgstr "Uni etc."
 
-#: AKPreference/models.py:22 AKPreference/models.py:93
+#: models.py:23 models.py:101
 msgid "Event"
 msgstr "Event"
 
-#: AKPreference/models.py:23 AKPreference/models.py:94
+#: models.py:24 models.py:102
 msgid "Associated event"
 msgstr "Zugehöriges Event"
 
-#: AKPreference/models.py:25
+#: models.py:26
 msgid "Requirements"
 msgstr "Anforderungen"
 
-#: AKPreference/models.py:26
+#: models.py:27
 msgid "Participant's Requirements"
 msgstr "Anforderungen des*der Teilnehmer*in"
 
-#: AKPreference/models.py:28
+#: models.py:29
 msgid "UUID"
 msgstr "UUID"
 
-#: AKPreference/models.py:29
+#: models.py:30
 msgid "Unique and non-guessable identifier for this participant"
 msgstr ""
 "Eindeutige und nicht durch Ausprobieren aufzufindendes "
 "Identifikationsmerkmal des*der Teilnehmer*in"
 
-#: AKPreference/models.py:32
+#: models.py:33
 msgid "AK owner (optional)"
 msgstr "AK-Leitung (optional)"
 
-#: AKPreference/models.py:33
+#: models.py:34
 msgid ""
 "Optional: If you own AKs yourself, you can select your AK owner name here. "
 "If you do, the times of the AKs you own will be treated as bad times for the "
@@ -94,102 +93,108 @@ msgstr ""
 "Zeiten für die AKs behandelt, die du gerne besuchen möchtest, und deine "
 "Verfügbarkeiten werden bei der Planung deiner eigenen AKs berücksichtigt."
 
-#: AKPreference/models.py:39
+#: models.py:40
 #, python-brace-format
 msgid "Anonymous {pk}"
 msgstr "Anonym {pk}"
 
-#: AKPreference/models.py:48
+#: models.py:49
 msgid "The AK owner must belong to the same event as the participant."
 msgstr "Die AK-Leitung muss zum selben Event gehören wie die*der Teilnehmende."
 
-#: AKPreference/models.py:88
+#: models.py:96
 msgid "AK Preference"
 msgstr "AK Präferenz"
 
-#: AKPreference/models.py:89
+#: models.py:97
 msgid "AK Preferences"
 msgstr "AK-Präferenzen"
 
-#: AKPreference/models.py:97
+#: models.py:105
 msgid "Participant this preference belongs to"
 msgstr "Teilnehmer*in, zu dem*der die Präferenz gehört"
 
-#: AKPreference/models.py:99
-#: AKPreference/templates/admin/AKPreference/participant.html:31
+#: models.py:107 templates/admin/AKPreference/participant.html:31
 msgid "AK"
 msgstr "AK"
 
-#: AKPreference/models.py:100
+#: models.py:108
 msgid "AK this preference belongs to"
 msgstr "AK zu dem die Präferenz gehört"
 
-#: AKPreference/models.py:106
+#: models.py:114
 msgid "Ignore"
 msgstr "Ignorieren"
 
-#: AKPreference/models.py:107
+#: models.py:115
 msgid "Interested"
 msgstr "Interessiert"
 
-#: AKPreference/models.py:108
+#: models.py:116
 msgid "Great interest"
 msgstr "Großes Interesse"
 
-#: AKPreference/models.py:118
+#: models.py:119
 msgid "Required"
 msgstr "Erforderlich"
 
-#: AKPreference/models.py:110
-#: AKPreference/templates/admin/AKPreference/participant.html:32
+#: models.py:121 templates/admin/AKPreference/participant.html:32
 msgid "Preference"
 msgstr "Präferenz"
 
-#: AKPreference/models.py:111
+#: models.py:122
 msgid "Preference level for the AK"
 msgstr "Präferenz-Level für diesen AK"
 
-#: AKPreference/models.py:115
+#: models.py:126
 msgid "Timestamp"
 msgstr "Zeitpunkt"
 
-#: AKPreference/models.py:115
+#: models.py:126
 msgid "Time of creation"
 msgstr "Erstellungszeitpunkt"
 
-#: AKPreference/templates/AKPreference/poll_delete.html:11
-#: AKPreference/templates/AKPreference/poll_not_configured.html:7
-#: AKPreference/templates/AKPreference/poll_overview.html:11
-#: AKPreference/templates/AKPreference/poll_preferences.html:14
-#: AKPreference/templates/AKPreference/poll_start.html:11
+#: templates/AKPreference/poll_delete.html:11
+#: templates/AKPreference/poll_deleted.html:8
+#: templates/AKPreference/poll_not_configured.html:7
+#: templates/AKPreference/poll_overview.html:11
+#: templates/AKPreference/poll_preferences.html:15
+#: templates/AKPreference/poll_resume.html:7
+#: templates/AKPreference/poll_start.html:11
 msgid "AKs"
 msgstr "AKs"
 
-#: AKPreference/templates/AKPreference/poll_delete.html:11
-#: AKPreference/templates/AKPreference/poll_overview.html:11
-#: AKPreference/templates/AKPreference/poll_preferences.html:14
-#: AKPreference/templates/AKPreference/poll_start.html:11
+#: templates/AKPreference/poll_delete.html:11
+#: templates/AKPreference/poll_deleted.html:8
+#: templates/AKPreference/poll_overview.html:11
+#: templates/AKPreference/poll_preferences.html:15
+#: templates/AKPreference/poll_resume.html:7
+#: templates/AKPreference/poll_start.html:11
 msgid "Preferences"
 msgstr "Präferenzen"
 
-#: AKPreference/templates/AKPreference/poll_delete.html:17
-#: AKPreference/templates/AKPreference/poll_delete.html:27
-#: AKPreference/templates/AKPreference/poll_not_configured.html:7
-#: AKPreference/templates/AKPreference/poll_not_configured.html:11
-#: AKPreference/templates/AKPreference/poll_overview.html:15
-#: AKPreference/templates/AKPreference/poll_overview.html:22
-#: AKPreference/templates/AKPreference/poll_preferences.html:20
-#: AKPreference/templates/AKPreference/poll_preferences.html:30
-#: AKPreference/templates/AKPreference/poll_start.html:34
-#: AKPreference/templates/AKPreference/poll_start.html:41
+#: templates/AKPreference/poll_delete.html:17
+#: templates/AKPreference/poll_delete.html:27
+#: templates/AKPreference/poll_deleted.html:16
+#: templates/AKPreference/poll_deleted.html:23
+#: templates/AKPreference/poll_not_configured.html:7
+#: templates/AKPreference/poll_not_configured.html:11
+#: templates/AKPreference/poll_overview.html:19
+#: templates/AKPreference/poll_overview.html:26
+#: templates/AKPreference/poll_preferences.html:21
+#: templates/AKPreference/poll_preferences.html:31
+#: templates/AKPreference/poll_resume.html:11
+#: templates/AKPreference/poll_resume.html:18
+#: templates/AKPreference/poll_start.html:34
+#: templates/AKPreference/poll_start.html:41
 msgid "AK Preference Poll"
 msgstr "Abfrage von AK-Präferenzen"
 
-#: AKPreference/templates/AKPreference/poll_delete.html:20
+#: templates/AKPreference/poll_delete.html:20
 msgid "Delete"
 msgstr "Löschen"
 
-#: AKPreference/templates/AKPreference/poll_delete.html:33
+#: templates/AKPreference/poll_delete.html:33
 msgid ""
 "Do you really want to delete your information and all saved preferences? "
 "This cannot be undone!"
@@ -197,17 +202,26 @@ msgstr ""
 "Möchtest du wirklich deine Informationen und alle gespeicherten Präferenzen "
 "löschen? Das kann nicht rückgängig gemacht werden!"
 
-#: AKPreference/templates/AKPreference/poll_delete.html:37
+#: templates/AKPreference/poll_delete.html:37
 msgid "Confirm"
 msgstr "Bestätigen"
 
-#: AKPreference/templates/AKPreference/poll_delete.html:41
-#: AKPreference/templates/AKPreference/poll_preferences.html:97
-#: AKPreference/templates/AKPreference/poll_start.html:51
+#: templates/AKPreference/poll_delete.html:41
+#: templates/AKPreference/poll_preferences.html:103
+#: templates/AKPreference/poll_resume.html:47
+#: templates/AKPreference/poll_start.html:51
 msgid "Cancel"
 msgstr "Abbrechen"
 
-#: AKPreference/templates/AKPreference/poll_not_configured.html:20
+#: templates/AKPreference/poll_deleted.html:28 views.py:283
+msgid "Your information and preferences were deleted."
+msgstr "Deine Informationen und Präferenzen wurden gelöscht."
+
+#: templates/AKPreference/poll_deleted.html:33
+msgid "Back to the event"
+msgstr "Zurück zur Veranstaltung"
+
+#: templates/AKPreference/poll_not_configured.html:20
 msgid ""
 "System is not yet configured for AK preference polling. Please try again "
 "later."
@@ -215,30 +229,69 @@ msgstr ""
 "Das System ist bisher nicht für die Erfassung von AK-Präferenzen "
 "konfiguriert. Bitte versuche es später wieder."
 
-#: AKPreference/templates/AKPreference/poll_overview.html:27
-#: AKPreference/templates/AKPreference/poll_preferences.html:23
-#: AKPreference/templates/AKPreference/poll_preferences.html:31
+#: templates/AKPreference/poll_overview.html:31
+#: templates/AKPreference/poll_overview.html:41
+msgid "Your personal link"
+msgstr "Dein persönlicher Link"
+
+#: templates/AKPreference/poll_overview.html:33
+msgid "Bookmark or save this link to continue later or on another device."
+msgstr ""
+"Speichere diesen Link als Lesezeichen, um später oder auf einem anderen "
+"Gerät weiterzumachen."
+
+#: templates/AKPreference/poll_overview.html:36
+msgid ""
+"Anyone with this link can see and change your information and preferences. "
+"Do not share it."
+msgstr ""
+"Alle, die diesen Link haben, können deine Informationen und Präferenzen "
+"sehen und ändern. Gib ihn nicht weiter."
+
+#: templates/AKPreference/poll_overview.html:43
+msgid "Copied!"
+msgstr "Kopiert!"
+
+#: templates/AKPreference/poll_overview.html:44
+msgid "Copy"
+msgstr "Kopieren"
+
+#: templates/AKPreference/poll_overview.html:50
+#: templates/AKPreference/poll_preferences.html:24
+#: templates/AKPreference/poll_preferences.html:32
 msgid "Enter Preferences"
 msgstr "Präferenzen eintragen"
 
-#: AKPreference/templates/AKPreference/poll_overview.html:48
+#: templates/AKPreference/poll_overview.html:71
 msgid "Update your information"
 msgstr "Persönliche Informationen aktualisieren"
 
-#: AKPreference/templates/AKPreference/poll_overview.html:54
+#: templates/AKPreference/poll_overview.html:77
 msgid "Delete saved information &amp; preferences"
 msgstr "Gespeicherte Informationen &amp; Präferenzen löschen"
 
-#: AKPreference/templates/AKPreference/poll_preferences.html:42
+#: templates/AKPreference/poll_preferences.html:36
+msgid ""
+"Your unsaved choices from an earlier visit were restored in this browser. "
+"Please check them and save."
+msgstr ""
+"Deine noch nicht gespeicherte Auswahl von einem früheren Besuch wurde in "
+"diesem Browser wiederhergestellt. Bitte überprüfe sie und speichere."
+
+#: templates/AKPreference/poll_preferences.html:37
+msgid "Discard restored choices"
+msgstr "Wiederhergestellte Auswahl verwerfen"
+
+#: templates/AKPreference/poll_preferences.html:46
 msgid "Your AK"
 msgstr "Dein AK"
 
-#: AKPreference/templates/AKPreference/poll_preferences.html:46
-#: AKPreference/templates/AKPreference/poll_preferences.html:72
+#: templates/AKPreference/poll_preferences.html:50
+#: templates/AKPreference/poll_preferences.html:78
 msgid "Responsible"
 msgstr "Verantwortlich"
 
-#: AKPreference/templates/AKPreference/poll_preferences.html:50
+#: templates/AKPreference/poll_preferences.html:54
 msgid ""
 "You are responsible for this AK, so you cannot enter a preference for it. "
 "AKs you are interested in will preferably not be scheduled at the same time."
@@ -247,24 +300,55 @@ msgstr ""
 "ihn angeben. AKs, die dich interessieren, werden möglichst nicht zur "
 "gleichen Zeit eingeplant."
 
-#: AKPreference/templates/AKPreference/poll_preferences.html:67
-#: AKPreference/templates/AKPreference/poll_preferences.html:83
+#: templates/AKPreference/poll_preferences.html:73
+#: templates/AKPreference/poll_preferences.html:89
 msgid "Intends to submit a resolution"
 msgstr "Beabsichtigt eine Resolution einzureichen"
 
-#: AKPreference/templates/AKPreference/poll_preferences.html:93
+#: templates/AKPreference/poll_preferences.html:99
 msgid "Save"
 msgstr "Speichern"
 
-#: AKPreference/templates/AKPreference/poll_start.html:47
+#: templates/AKPreference/poll_resume.html:24
+msgid ""
+"Do you want to continue the preference poll with the information and "
+"preferences saved for this personal link?"
+msgstr ""
+"Möchtest du die Präferenzabfrage mit den Informationen und Präferenzen "
+"fortsetzen, die für diesen persönlichen Link gespeichert sind?"
+
+#: templates/AKPreference/poll_resume.html:27
+msgid "(none)"
+msgstr "(keiner)"
+
+#: templates/AKPreference/poll_resume.html:33
+msgid ""
+"Only continue if this is your own link. Everything you enter will be visible "
+"to anyone who has this link."
+msgstr ""
+"Fahre nur fort, wenn das dein eigener Link ist. Alles, was du eingibst, "
+"kann jede Person sehen, die diesen Link hat."
+
+#: templates/AKPreference/poll_resume.html:37
+msgid ""
+"You already started the poll in this browser with other information. You "
+"will no longer continue with that information here, unless you open its "
+"personal link again."
+msgstr ""
+"Du hast die Abfrage in diesem Browser bereits mit anderen Informationen "
+"begonnen. Mit diesen kannst du hier nur weitermachen, wenn du ihren "
+"persönlichen Link erneut öffnest."
+
+#: templates/AKPreference/poll_resume.html:43
+#: templates/AKPreference/poll_start.html:47
 msgid "Continue"
 msgstr "Fortfahren"
 
-#: AKPreference/templates/admin/AKPreference/participant.html:48
+#: templates/admin/AKPreference/participant.html:48
 msgid "This participant does not have any preferences currently"
 msgstr "Diese*r Teilnehmende*r hat noch keine Präferenzen."
 
-#: AKPreference/templates/admin/AKPreference/status/preference_overview.html:7
+#: templates/admin/AKPreference/status/preference_overview.html:7
 msgid ""
 "\n"
 "                <h3>Participant</h3>\n"
@@ -282,7 +366,7 @@ msgstr[1] ""
 "                <h3>Teilnehmende</h3>\n"
 "            "
 
-#: AKPreference/templates/admin/AKPreference/status/preference_overview.html:17
+#: templates/admin/AKPreference/status/preference_overview.html:17
 msgid ""
 "\n"
 "                <h3>Poll Entry</h3>\n"
@@ -300,15 +384,15 @@ msgstr[1] ""
 "                <h3>Präferenzeinträge</h3>\n"
 "            "
 
-#: AKPreference/views.py:50
+#: views.py:122
 msgid "Preference poll is not active"
 msgstr "Präferenzabfrage ist nicht aktiv"
 
-#: AKPreference/views.py:63
+#: views.py:135
 msgid "Start Preference Poll"
 msgstr "AK-Präferenzenabfrage starten"
 
-#: AKPreference/views.py:80 AKPreference/views.py:118
+#: views.py:152 views.py:197
 msgid ""
 "There was an error discovering your previously entered information. Please "
 "start again."
@@ -316,31 +400,35 @@ msgstr ""
 "Es gab ein Problem beim Laden deiner bisher eingegebenen Informationen. "
 "Bitte beginne von vorne."
 
-#: AKPreference/views.py:137
+#: views.py:189
+msgid ""
+"Your session has expired, so your input could not be saved. Please start "
+"again."
+msgstr ""
+"Deine Sitzung ist abgelaufen, daher konnten deine Eingaben nicht gespeichert "
+"werden. Bitte beginne von vorne."
+
+#: views.py:217
 msgid "Preference Poll Overview"
 msgstr "Übersicht AK-Präferenzen"
 
-#: AKPreference/views.py:161
+#: views.py:249
 msgid "Update information"
 msgstr "Informationen aktualisieren"
 
-#: AKPreference/views.py:166
+#: views.py:254
 msgid "Information updated."
 msgstr "Informationen aktualisiert"
 
-#: AKPreference/views.py:180
+#: views.py:268
 msgid "Delete information and preferences"
 msgstr "Gespeicherte Informationen und Präferenzen löschen"
 
-#: AKPreference/views.py:190
-msgid "Your information and preferences were deleted."
-msgstr "Deine Informationen und Präferenzen wurden gelöscht."
-
-#: AKPreference/views.py:256
+#: views.py:344
 msgid "Description: "
 msgstr "Beschreibung: "
 
-#: AKPreference/views.py:268
+#: views.py:356
 msgid ""
 "Some AKs were removed in the meantime. Your preferences for them were not "
 "saved."
@@ -348,7 +436,7 @@ msgstr ""
 "Einige AKs wurden in der Zwischenzeit entfernt. Deine Präferenzen für diese "
 "wurden nicht gespeichert."
 
-#: AKPreference/views.py:265
+#: views.py:359
 msgid ""
 "You are responsible for some AKs by now. Your preferences for them were not "
 "saved."
@@ -356,25 +444,34 @@ msgstr ""
 "Du bist inzwischen für einige AKs verantwortlich. Deine Präferenzen für "
 "diese wurden nicht gespeichert."
 
-#: AKPreference/views.py:295
+#: views.py:390
 #, python-format
 msgid "%(count)d preference saved/updated."
 msgid_plural "%(count)d preferences saved/updated."
 msgstr[0] "%(count)d Präferenz gespeichert/aktualisiert."
 msgstr[1] "%(count)d Präferenzen gespeichert/aktualisiert."
 
-#: AKPreference/views.py:298
+#: views.py:393
 #, python-format
 msgid "%(count)d previously saved preference deleted."
 msgid_plural "%(count)d previously saved preferences deleted."
 msgstr[0] "%(count)d zuvor gespeicherte Präferenz gelöscht."
 msgstr[1] "%(count)d zuvor gespeicherte Präferenzen gelöscht."
 
-#: AKPreference/views.py:311
+#: views.py:436
+msgid "This link is not valid (anymore). Please start again."
+msgstr "Dieser Link ist nicht (mehr) gültig. Bitte beginne von vorne."
+
+#: views.py:459
+msgid "Welcome back! You can continue entering your preferences."
+msgstr ""
+"Willkommen zurück! Du kannst mit der Eingabe deiner Präferenzen weitermachen."
+
+#: views.py:469
 msgid "Preference Poll Summary"
 msgstr "Zusammenfassung AK-Präferenzen"
 
-#: AKPreference/views.py:329
+#: views.py:487
 msgid ""
 "The following participants will be anonymized by removing their name and "
 "institution. This cannot be undone!"
@@ -382,6 +479,6 @@ msgstr ""
 "Die folgenden Teilnehmen werden anonymisiert, indem ihr Name und ihre "
 "Institution entfernt werden. Das kann nicht rückgängig gemacht werden!"
 
-#: AKPreference/views.py:331
+#: views.py:489
 msgid "Participants successfully anonymized."
 msgstr "Teilnehmende erfolgreich anonymisiert"

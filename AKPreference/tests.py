@@ -1,18 +1,21 @@
+import uuid
 from datetime import timedelta
 
 from django.contrib import admin
 from django.contrib.messages import get_messages
 from django.core.exceptions import ValidationError
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
 from AKModel.availability.models import Availability
 from AKModel.models import AK, AKOwner, AKRequirement, Event
 from AKModel.tests.test_views import BasicViewTests
 from AKPreference.admin import EventParticipantAdmin
+from AKPreference.checks import check_base_url
 from AKPreference.forms import EventParticipantForm
 from AKPreference.models import AKPreference, EventParticipant
-from AKPreference.views import uuid_key
+from AKPreference.views import discard_drafts_key, draft_storage_key, draft_storage_prefix, saved_drafts_key, \
+    uuid_key
 from AKSolverInterface.lookup import lookup_participants
 from AKSolverInterface.serializers import ExportEventSerializer
 
@@ -424,3 +427,419 @@ class RequiredPreferenceTests(TestCase):
         self.assertEqual(exported['time_constraints'], [constraint])
         self.assertTrue(any(constraint in timeslot['fulfilled_time_constraints']
                             for block in export['timeslots']['blocks'] for timeslot in block))
+
+
+class MissingSessionTests(TestCase):
+    """
+    Tests for requests to the poll views without a valid participant in the session
+    (e.g., because the session expired or the participant was deleted while the form was open)
+    """
+    fixtures = ['model.json']
+
+    def setUp(self):
+        self.event = Event.objects.get(slug='kif42')
+        self.event.poll_hidden = False
+        self.event.save()
+        self.participant = EventParticipant.objects.create(event=self.event, name="Participant")
+        self.start_url = reverse('poll:start', kwargs={'event_slug': self.event.slug})
+        # Category 4 contains AKs 1 and 4
+        self.preferences_url = reverse('poll:preferences-enter',
+                                       kwargs={'event_slug': self.event.slug, 'category_pk': 4})
+        self.preference_data = {
+            'form-TOTAL_FORMS': '1',
+            'form-INITIAL_FORMS': '0',
+            'form-MIN_NUM_FORMS': '0',
+            'form-MAX_NUM_FORMS': '1000',
+            'form-0-ak': 1,
+            'form-0-preference': 2,
+        }
+
+    def _set_session_uuid(self, value):
+        session = self.client.session
+        session[uuid_key(self.event)] = value
+        session.save()
+
+    def _assert_warning(self, response):
+        warnings = [m for m in get_messages(response.wsgi_request) if m.level_tag == 'warning']
+        self.assertEqual(len(warnings), 1)
+
+    def test_submit_preferences_without_session(self):
+        """
+        Test: Submitting preferences without a participant in the session redirects to the start page
+        """
+        response = self.client.post(self.preferences_url, self.preference_data)
+        self.assertRedirects(response, self.start_url)
+        self._assert_warning(response)
+        self.assertFalse(AKPreference.objects.filter(event=self.event).exists())
+
+    def test_submit_preferences_for_deleted_participant(self):
+        """
+        Test: Submitting preferences for a participant that no longer exists redirects to the start page
+        and removes the invalid uuid from the session
+        """
+        self._set_session_uuid(str(self.participant.uuid))
+        self.participant.delete()
+        response = self.client.post(self.preferences_url, self.preference_data)
+        self.assertRedirects(response, self.start_url)
+        self._assert_warning(response)
+        self.assertNotIn(uuid_key(self.event), self.client.session)
+        self.assertFalse(AKPreference.objects.filter(event=self.event).exists())
+
+    def test_show_pages_for_deleted_participant(self):
+        """
+        Test: Showing the poll pages for a participant that no longer exists redirects to the start page
+        """
+        for url_name, kwargs in [('poll:overview', {}), ('poll:participant-update', {}),
+                                 ('poll:participant-delete', {}), ('poll:preferences-enter', {'category_pk': 4})]:
+            with self.subTest(url_name=url_name):
+                self._set_session_uuid(str(self.participant.uuid))
+                EventParticipant.objects.filter(pk=self.participant.pk).delete()
+                response = self.client.get(reverse(url_name, kwargs={'event_slug': self.event.slug, **kwargs}))
+                self.assertRedirects(response, self.start_url)
+                self.assertNotIn(uuid_key(self.event), self.client.session)
+
+    def test_update_and_delete_without_session(self):
+        """
+        Test: Updating or deleting the participant information without a session redirects to the start page
+        """
+        for url_name in ['poll:participant-update', 'poll:participant-delete']:
+            with self.subTest(url_name=url_name):
+                response = self.client.post(reverse(url_name, kwargs={'event_slug': self.event.slug}), {})
+                self.assertRedirects(response, self.start_url)
+        self.assertTrue(EventParticipant.objects.filter(pk=self.participant.pk).exists())
+
+
+class ResumePollTests(TestCase):
+    """
+    Tests for continuing the preference poll using the personal link of a participant
+    """
+    fixtures = ['model.json']
+
+    def setUp(self):
+        self.event = Event.objects.get(slug='kif42')
+        self.event.poll_hidden = False
+        self.event.save()
+        self.participant = EventParticipant.objects.create(event=self.event, name="Participant")
+        self.overview_url = reverse('poll:overview', kwargs={'event_slug': self.event.slug})
+        self.start_url = reverse('poll:start', kwargs={'event_slug': self.event.slug})
+
+    def _resume_url(self, participant_uuid, event=None):
+        return reverse('poll:resume', kwargs={'event_slug': (event or self.event).slug,
+                                              'participant_uuid': participant_uuid})
+
+    def _set_session_participant(self, participant):
+        session = self.client.session
+        session[uuid_key(self.event)] = str(participant.uuid)
+        session.save()
+
+    def test_resume_asks_for_confirmation(self):
+        """
+        Test: Opening the personal link only shows a confirmation page and does not change the session
+        """
+        response = self.client.get(self._resume_url(self.participant.uuid))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, 'AKPreference/poll_resume.html')
+        self.assertContains(response, self.participant.name)
+        self.assertFalse(response.context['replaces_other_participant'])
+        self.assertNotIn(uuid_key(self.event), self.client.session)
+
+    def test_resume(self):
+        """
+        Test: Confirming stores the participant in a new session key and shows the overview
+        """
+        self.client.get(self.start_url)
+        old_session_key = self.client.session.session_key
+        response = self.client.post(self._resume_url(self.participant.uuid))
+        self.assertRedirects(response, self.overview_url)
+        self.assertEqual(self.client.session[uuid_key(self.event)], str(self.participant.uuid))
+        self.assertNotEqual(self.client.session.session_key, old_session_key)
+        self.assertEqual(self.client.get(self.overview_url).context['participant'], self.participant)
+
+    def test_resume_does_not_replace_other_participant_without_confirmation(self):
+        """
+        Test: Opening the personal link does not silently replace another participant stored in the session
+        """
+        other = EventParticipant.objects.create(event=self.event, name="Other")
+        self._set_session_participant(other)
+        response = self.client.get(self._resume_url(self.participant.uuid))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context['replaces_other_participant'])
+        self.assertEqual(self.client.session[uuid_key(self.event)], str(other.uuid))
+
+    def test_resume_replaces_other_participant_after_confirmation(self):
+        """
+        Test: Confirming replaces another participant stored in the session
+        """
+        other = EventParticipant.objects.create(event=self.event, name="Other")
+        self._set_session_participant(other)
+        self.client.post(self._resume_url(self.participant.uuid))
+        self.assertEqual(self.client.session[uuid_key(self.event)], str(self.participant.uuid))
+
+    def test_resume_same_participant(self):
+        """
+        Test: Opening the personal link of the participant already stored in the session shows the overview directly
+        """
+        self._set_session_participant(self.participant)
+        response = self.client.get(self._resume_url(self.participant.uuid))
+        self.assertRedirects(response, self.overview_url)
+
+    def test_resume_unknown_participant(self):
+        """
+        Test: Opening or confirming a link of a participant that does not exist (anymore)
+        redirects to the start page
+        """
+        participant_uuid = self.participant.uuid
+        self.participant.delete()
+        for method in [self.client.get, self.client.post]:
+            with self.subTest(method=method.__name__):
+                response = method(self._resume_url(participant_uuid))
+                self.assertRedirects(response, self.start_url)
+                self.assertNotIn(uuid_key(self.event), self.client.session)
+                warnings = [m for m in get_messages(response.wsgi_request) if m.level_tag == 'warning']
+                self.assertEqual(len(warnings), 1)
+
+    def test_resume_participant_of_other_event(self):
+        """
+        Test: The personal link only works for the event of the participant
+        """
+        other_event = Event.objects.exclude(pk=self.event.pk).first()
+        other_event.active = True
+        other_event.poll_hidden = False
+        other_event.save()
+        response = self.client.post(self._resume_url(self.participant.uuid, event=other_event))
+        self.assertRedirects(response, reverse('poll:start', kwargs={'event_slug': other_event.slug}))
+        self.assertNotIn(uuid_key(other_event), self.client.session)
+
+    def test_resume_inactive_poll(self):
+        """
+        Test: The personal link cannot be used while the poll is hidden
+        """
+        self.event.poll_hidden = True
+        self.event.save()
+        response = self.client.post(self._resume_url(self.participant.uuid))
+        self.assertRedirects(response, reverse('dashboard:dashboard_event', kwargs={'slug': self.event.slug}))
+        self.assertNotIn(uuid_key(self.event), self.client.session)
+
+    def test_overview_shows_resume_link(self):
+        """
+        Test: The overview shows the absolute personal link
+        """
+        self._set_session_participant(self.participant)
+        response = self.client.get(self.overview_url)
+        expected = f"http://testserver{self._resume_url(self.participant.uuid)}"
+        self.assertEqual(response.context['resume_url'], expected)
+        self.assertContains(response, expected)
+
+    @override_settings(BASE_URL="https://ak.example.com/")
+    def test_overview_resume_link_uses_base_url(self):
+        """
+        Test: The personal link uses the configured base URL instead of the scheme and host of the request
+        (which may be wrong behind a reverse proxy)
+        """
+        self._set_session_participant(self.participant)
+        response = self.client.get(self.overview_url)
+        expected = f"https://ak.example.com{self._resume_url(self.participant.uuid)}"
+        self.assertEqual(response.context['resume_url'], expected)
+        self.assertContains(response, expected)
+
+
+class PreferenceDraftTests(TestCase):
+    """
+    Tests for the server side of keeping unsaved preferences in the browser (see AKPreference/js/poll_autosave.js)
+    """
+    fixtures = ['model.json']
+
+    def setUp(self):
+        self.event = Event.objects.get(slug='kif42')
+        self.event.poll_hidden = False
+        self.event.save()
+        self.participant = EventParticipant.objects.create(event=self.event, name="Participant")
+        session = self.client.session
+        session[uuid_key(self.event)] = str(self.participant.uuid)
+        session.save()
+        self.overview_url = reverse('poll:overview', kwargs={'event_slug': self.event.slug})
+        # Category 4 contains AKs 1 and 4
+        self.url = reverse('poll:preferences-enter', kwargs={'event_slug': self.event.slug, 'category_pk': 4})
+
+    def _post(self, preference):
+        return self.client.post(self.url, {
+            'form-TOTAL_FORMS': '2',
+            'form-INITIAL_FORMS': '0',
+            'form-MIN_NUM_FORMS': '0',
+            'form-MAX_NUM_FORMS': '1000',
+            'form-0-ak': 1,
+            'form-0-preference': preference,
+            'form-1-ak': 4,
+            'form-1-preference': 0,
+        })
+
+    def _key(self, category_pk=4):
+        return draft_storage_key(self.event, self.participant.uuid, category_pk)
+
+    def test_draft_key(self):
+        """
+        Test: The draft key depends on event, participant and category
+        """
+        self.assertEqual(self._key(), f"{draft_storage_prefix(self.event, self.participant.uuid)}4")
+        other = EventParticipant.objects.create(event=self.event, name="Other")
+        self.assertNotEqual(draft_storage_key(self.event, other.uuid, 4), self._key())
+        response = self.client.get(self.url)
+        self.assertEqual(response.context['draft_storage_key'], self._key())
+        self.assertContains(response, f'data-draft-key="{self._key()}"')
+        self.assertContains(response, 'AKPreference/js/poll_autosave.js')
+
+    def test_draft_key_does_not_contain_uuid(self):
+        """
+        Test: The uuid of the participant grants access, so it is not stored in plain text in the browser
+        """
+        self.assertNotIn(str(self.participant.uuid), self._key())
+        self.assertNotIn(self.participant.uuid.hex, self._key())
+
+    def test_draft_prefix_does_not_match_other_events(self):
+        """
+        Test: The draft prefix of an event does not match the keys of an event whose slug starts with the same text
+        """
+        other_event = Event.objects.exclude(pk=self.event.pk).first()
+        other_event.slug = f"{self.event.slug}_2"
+        for participant_uuid in [self.participant.uuid, uuid.uuid4()]:
+            with self.subTest(participant_uuid=participant_uuid):
+                self.assertFalse(draft_storage_key(other_event, participant_uuid, 4)
+                                 .startswith(draft_storage_prefix(self.event, self.participant.uuid)))
+
+    def test_draft_discarded_after_saving(self):
+        """
+        Test: After saving successfully, the overview discards the draft of the category once
+        """
+        # Do not fetch the overview in assertRedirects, since that would already discard the draft
+        self.assertRedirects(self._post(2), self.overview_url, fetch_redirect_response=False)
+        response = self.client.get(self.overview_url)
+        self.assertEqual(response.context['saved_draft_keys'], [self._key()])
+        self.assertContains(response, self._key())
+        self.assertNotIn(saved_drafts_key(self.event), self.client.session)
+        self.assertEqual(self.client.get(self.overview_url).context['saved_draft_keys'], [])
+
+    def test_saved_draft_of_other_participant_not_discarded(self):
+        """
+        Test: After saving as one participant and switching to another one via the personal link,
+        the overview only discards the draft of the participant who saved, not the draft of the same category
+        of the other participant
+        """
+        self.assertRedirects(self._post(2), self.overview_url, fetch_redirect_response=False)
+        other_participant = EventParticipant.objects.create(event=self.event, name="Other participant")
+        resume_url = reverse('poll:resume', kwargs={'event_slug': self.event.slug,
+                                                    'participant_uuid': other_participant.uuid})
+        self.assertRedirects(self.client.post(resume_url), self.overview_url, fetch_redirect_response=False)
+        response = self.client.get(self.overview_url)
+        self.assertEqual(response.context['saved_draft_keys'], [self._key()])
+        self.assertNotContains(response, draft_storage_key(self.event, other_participant.uuid, 4))
+
+    def test_draft_kept_when_saving_fails(self):
+        """
+        Test: If the submitted preferences are invalid, the draft is not discarded
+        """
+        response = self._post(5)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(saved_drafts_key(self.event), self.client.session)
+
+    def test_saved_preference_rendered_after_invalid_submit(self):
+        """
+        Test: If the form is displayed again after validation errors, each row still knows its saved preference,
+        so the submitted (unsaved) choices are kept in the draft
+        """
+        AKPreference.objects.create(event=self.event, participant=self.participant, ak_id=1, preference=1)
+        response = self.client.post(self.url, {
+            'form-TOTAL_FORMS': '2',
+            'form-INITIAL_FORMS': '1',
+            'form-MIN_NUM_FORMS': '0',
+            'form-MAX_NUM_FORMS': '1000',
+            'form-0-id': AKPreference.objects.get(participant=self.participant, ak_id=1).pk,
+            'form-0-ak': 1,
+            'form-0-preference': 2,
+            'form-1-ak': 4,
+            'form-1-preference': 5,
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-poll-ak="1"\n                     data-saved-preference="1"')
+        self.assertContains(response, 'data-poll-ak="4"\n                     data-saved-preference="0"')
+
+
+class DeleteParticipantTests(TestCase):
+    """
+    Tests for participants deleting their information and preferences
+    """
+    fixtures = ['model.json']
+
+    def setUp(self):
+        self.event = Event.objects.get(slug='kif42')
+        self.event.poll_hidden = False
+        self.event.save()
+        self.participant = EventParticipant.objects.create(event=self.event, name="Participant")
+        AKPreference.objects.create(event=self.event, participant=self.participant, ak_id=1, preference=2)
+        session = self.client.session
+        session[uuid_key(self.event)] = str(self.participant.uuid)
+        session.save()
+        self.delete_url = reverse('poll:participant-delete', kwargs={'event_slug': self.event.slug})
+        self.deleted_url = reverse('poll:deleted', kwargs={'event_slug': self.event.slug})
+
+    def test_delete(self):
+        """
+        Test: Deleting removes participant and preferences, clears the session and shows a success message
+        """
+        response = self.client.post(self.delete_url)
+        self.assertRedirects(response, self.deleted_url, fetch_redirect_response=False)
+        self.assertFalse(EventParticipant.objects.filter(pk=self.participant.pk).exists())
+        self.assertFalse(AKPreference.objects.filter(participant_id=self.participant.pk).exists())
+        self.assertNotIn(uuid_key(self.event), self.client.session)
+        successes = [m for m in get_messages(response.wsgi_request) if m.level_tag == 'success']
+        self.assertEqual(len(successes), 1)
+
+    def test_drafts_discarded_after_deletion(self):
+        """
+        Test: Only after the deletion succeeded, the next page discards the drafts of the deleted participant once
+        """
+        self.assertNotContains(self.client.get(self.delete_url), 'data-draft-prefix')
+        prefix = draft_storage_prefix(self.event, self.participant.uuid)
+        self.client.post(self.delete_url)
+        response = self.client.get(self.deleted_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f'data-draft-prefix="{prefix}"')
+        self.assertNotIn(discard_drafts_key(self.event), self.client.session)
+        # Only shown once
+        self.assertRedirects(self.client.get(self.deleted_url),
+                             reverse('dashboard:dashboard_event', kwargs={'slug': self.event.slug}))
+
+    def test_drafts_kept_when_deletion_fails(self):
+        """
+        Test: If the deletion fails (e.g., because the session expired), the drafts are not discarded
+        """
+        session = self.client.session
+        del session[uuid_key(self.event)]
+        session.save()
+        response = self.client.post(self.delete_url)
+        self.assertRedirects(response, reverse('poll:start', kwargs={'event_slug': self.event.slug}))
+        self.assertTrue(EventParticipant.objects.filter(pk=self.participant.pk).exists())
+        self.assertNotIn(discard_drafts_key(self.event), self.client.session)
+
+
+class BaseURLCheckTests(TestCase):
+    """
+    Tests for the system check of the configured base URL
+    """
+
+    def test_valid_base_urls(self):
+        """
+        Test: Unset base URLs and base URLs consisting of scheme and host are accepted
+        """
+        for base_url in [None, "", "https://ak.example.com", "https://ak.example.com/", "http://localhost:8000"]:
+            with self.subTest(base_url=base_url), override_settings(BASE_URL=base_url):
+                self.assertEqual(check_base_url(None), [])
+
+    def test_invalid_base_urls(self):
+        """
+        Test: Base URLs without http(s) scheme or host, or with path, query, fragment or invalid port are rejected
+        """
+        for base_url in ["ak.example.com", "ftp://ak.example.com", "https://", "https://ak.example.com/ak",
+                         "https://ak.example.com/?a=b", "https://ak.example.com/#a", "https://ak.example.com:port"]:
+            with self.subTest(base_url=base_url), override_settings(BASE_URL=base_url):
+                errors = check_base_url(None)
+                self.assertEqual([error.id for error in errors], ["AKPreference.E001"])

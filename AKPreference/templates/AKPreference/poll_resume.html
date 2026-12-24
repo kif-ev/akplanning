@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+
+{% load i18n %}
+{% load fontawesome_6 %}
+
+
+{% block title %}{% trans "AKs" %}: {{ event.name }} - {% trans "Preferences" %}{% endblock %}
+
+{% block breadcrumbs %}
+    {% include "AKPreference/poll_breadcrumbs.html" %}
+    <li class="breadcrumb-item active">{% trans "AK Preference Poll" %}</li>
+{% endblock %}
+
+{% block content %}
+    {% include "messages.html" %}
+
+    {% block headline %}
+        <h2>{% trans 'AK Preference Poll' %}</h2>
+    {% endblock %}
+
+    <form method="POST" class="post-form">{% csrf_token %}
+        <div class="mt-4 mb-4 text-center">
+            <div style="font-size:10em">{% fa6_icon "bookmark" %}</div>
+            <h4>{% trans "Do you want to continue the preference poll with the information and preferences saved for this personal link?" %}</h4>
+            <p>
+                {% trans "Nickname" %}:
+                <strong>
+                    {% if participant.name %}{{ participant.name }}{% else %}{% trans "(none)" %}{% endif %}</strong>
+                {% if participant.institution %}
+                    <br>{% trans "Institution" %}: <strong>{{ participant.institution }}</strong>
+                {% endif %}
+            </p>
+            <p class="text-muted">
+                {% trans "Only continue if this is your own link. Everything you enter will be visible to anyone who has this link." %}
+            </p>
+            {% if replaces_other_participant %}
+                <p class="text-danger">
+                    {% trans "You already started the poll in this browser with other information. You will no longer continue with that information here, unless you open its personal link again." %}
+                </p>
+            {% endif %}
+        </div>
+
+        <button type="submit" class="save btn btn-primary float-end">
+            {% fa6_icon "check" 'fas' %} {% trans "Continue" %}
+        </button>
+
+        <a href="{% url 'poll:start' event_slug=event.slug %}" class="btn btn-secondary">
+            {% fa6_icon "times" 'fas' %} {% trans "Cancel" %}
+        </a>
+    </form>
+{% endblock %}
