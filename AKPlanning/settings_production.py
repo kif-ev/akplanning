@@ -16,6 +16,9 @@ ALLOWED_HOSTS = secrets.HOSTS
 
 SECRET_KEY = secrets.SECRET_KEY
 
+# Base URL used for absolute links shown to users (see settings.py)
+BASE_URL = getattr(secrets, "BASE_URL", None)
+
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 

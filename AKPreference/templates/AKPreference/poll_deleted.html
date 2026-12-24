@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+
+{% load i18n %}
+{% load fontawesome_6 %}
+{% load static %}
+
+
+{% block title %}{% trans "AKs" %}: {{ event.name }} - {% trans "Preferences" %}{% endblock %}
+
+{% block imports %}
+    <script src="{% static 'AKPreference/js/poll_autosave.js' %}"></script>
+{% endblock %}
+
+{% block breadcrumbs %}
+    {% include "AKPreference/poll_breadcrumbs.html" %}
+    <li class="breadcrumb-item active">{% trans "AK Preference Poll" %}</li>
+{% endblock %}
+
+{% block content %}
+    {% include "messages.html" %}
+
+    {% block headline %}
+        <h2>{% trans 'AK Preference Poll' %}</h2>
+    {% endblock %}
+
+    <div class="mt-4 mb-4 text-center">
+        <div style="font-size:10em">{% fa6_icon "eraser" %}</div>
+        <h4>{% trans "Your information and preferences were deleted." %}</h4>
+    </div>
+
+    <a href="{% url 'dashboard:dashboard_event' slug=event.slug %}" class="btn btn-primary"
+       id="poll-deleted-continue" data-draft-prefix="{{ draft_storage_prefix }}">
+        {% fa6_icon "arrow-left" 'fas' %} {% trans "Back to the event" %}
+    </a>
+{% endblock %}
+
+{% block bottom_script %}
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            // The deletion succeeded, so also remove the unsaved choices of the deleted participant stored in this browser
+            pollAutosave.discardDraftsWithPrefix(document.getElementById('poll-deleted-continue').dataset.draftPrefix);
+        });
+    </script>
+{% endblock %}

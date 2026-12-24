@@ -1,9 +1,12 @@
+import hashlib
+
 from django import forms
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.messages.views import SuccessMessageMixin
 from django.db.models import Exists, OuterRef, Subquery
 from django.shortcuts import get_object_or_404, redirect
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils.translation import gettext_lazy as _, ngettext
 from django.views.generic import CreateView, DeleteView, DetailView, FormView, TemplateView, UpdateView
 
@@ -25,6 +28,100 @@ def uuid_key(event):
     :rtype: str
     """
     return f"preference_user_uuid_{event.slug}"
+
+
+def saved_drafts_key(event):
+    """
+    Determine the session key for the drafts whose preferences were just saved for the given event
+
+    Used to let the overview page discard these drafts stored in the browser
+    (see `AKPreference/js/poll_autosave.js`).
+    The full draft keys (see :func:`draft_storage_key`) are stored, not only the categories, since they include
+    the participant: if the session switches to another participant before the overview is shown
+    (see :class:`ResumePollView`), the drafts of the new participant must not be discarded.
+
+    :param event: event to determine the session key for
+    :type event: Event
+    :return: session key for the recently saved drafts for the given event
+    :rtype: str
+    """
+    return f"preference_saved_drafts_{event.slug}"
+
+
+def discard_drafts_key(event):
+    """
+    Determine the session key for the prefix of the drafts the browser should discard after the participant
+    of the given event was deleted (see :class:`PreferencesDeletedView`)
+
+    :param event: event to determine the session key for
+    :type event: Event
+    :return: session key
+    :rtype: str
+    """
+    return f"preference_discard_drafts_{event.slug}"
+
+
+def draft_storage_prefix(event, participant_uuid):
+    """
+    Determine the prefix of the keys under which the browser stores unsaved preferences
+    of the given participant for the given event (see :func:`draft_storage_key`)
+
+    The keys are separated by colons, which cannot be part of event slugs, so the prefix of one event or participant
+    never matches the keys of another one. The participant is included as a hash of their uuid: drafts of different
+    people using the same browser must not be mixed up, but the uuid itself grants access to the participant
+    and must therefore not be stored in plain text in the browser.
+
+    :param event: event the preferences belong to
+    :type event: Event
+    :param participant_uuid: uuid of the participant the preferences belong to
+    :type participant_uuid: uuid.UUID | str
+    :return: storage key prefix
+    :rtype: str
+    """
+    participant_hash = hashlib.sha256(str(participant_uuid).encode()).hexdigest()[:32]
+    return f"akplanning_poll_draft:{event.slug}:{participant_hash}:"
+
+
+def draft_storage_key(event, participant_uuid, category):
+    """
+    Determine the key under which the browser stores unsaved preferences of the given participant
+    for the given event and category (see `AKPreference/js/poll_autosave.js`)
+
+    If the session gets lost, the participant can restore their unsaved choices in the same browser
+    by continuing with their personal link (see :class:`ResumePollView`)
+
+    :param event: event the preferences belong to
+    :type event: Event
+    :param participant_uuid: uuid of the participant the preferences belong to
+    :type participant_uuid: uuid.UUID | str
+    :param category: category the preferences belong to
+    :type category: AKCategory | int
+    :return: storage key
+    :rtype: str
+    """
+    category_pk = category if isinstance(category, int) else category.pk
+    return f"{draft_storage_prefix(event, participant_uuid)}{category_pk}"
+
+
+def absolute_url(request, path):
+    """
+    Build an absolute URL for the given path to show to users
+
+    Uses the configured ``BASE_URL`` if set, since the scheme and host of the request may be wrong
+    behind a reverse proxy (e.g., http instead of https or an internal host name).
+    Otherwise, falls back to the scheme and host of the request.
+
+    :param request: current request
+    :type request: HttpRequest
+    :param path: absolute path (as returned by ``reverse``), including the script prefix
+    :type path: str
+    :return: absolute URL
+    :rtype: str
+    """
+    base_url = getattr(settings, "BASE_URL", None)
+    if base_url:
+        return f"{base_url.rstrip('/')}{path}"
+    return request.build_absolute_uri(path)
 
 
 class PreferencePollCreateView(EventSlugMixin, SuccessMessageMixin, FormView):
@@ -99,25 +196,33 @@ class CheckSessionForParticipantMixin:
     """
     Mixin to check whether the session contains a valid participant uuid for the event
     and redirect to the start page if not
+
+    The check is done for all request methods: The session may expire or the participant may be deleted
+    while a form is open, so submitted forms have to be checked as well.
+    Requires the event to be loaded before (e.g., by :class:`EventSlugRedirectWhenInactiveMixin`).
     """
 
-    def get(self, request, *args, **kwargs):
+    def dispatch(self, request, *args, **kwargs):
         """
-        Override get method of view
+        Override dispatch method of view
         """
-        # Check whether the user already registered for preference polling for this event and
-        # redirect to second step in that case
+        start_url = reverse_lazy("poll:start", kwargs={"event_slug": self.event.slug})
         key = uuid_key(self.event)
-        if not key in request.session:
-            return redirect(reverse_lazy("poll:start", kwargs={"event_slug": self.event.slug}))
+        if key not in request.session:
+            if request.method == "POST":
+                messages.warning(request,
+                                 _("Your session has expired, so your input could not be saved. "
+                                   "Please start again."))
+            return redirect(start_url)
         if not self.event.eventparticipant_set.filter(uuid=request.session[key]).exists():
             # If the uuid in the session is not valid anymore (e.g. because the participant was deleted),
             # remove it from the session
-            del request.session[uuid_key(self.event)]
+            del request.session[key]
             messages.warning(request,
                              _("There was an error discovering your previously entered information. "
                                "Please start again."))
-        return super().get(request, *args, **kwargs)
+            return redirect(start_url)
+        return super().dispatch(request, *args, **kwargs)
 
     def get_success_url(self):
         """
@@ -140,6 +245,12 @@ class PreferencePollOverview(EventSlugRedirectWhenInactiveMixin, CheckSessionFor
         context = super().get_context_data(object_list=object_list, **kwargs)
         context['uuid'] = self.request.session.get(uuid_key(self.event), None)
         context['participant'] = self.event.eventparticipant_set.get(uuid=context['uuid'])
+        context['resume_url'] = absolute_url(
+                self.request,
+                reverse("poll:resume", kwargs={"event_slug": self.event.slug, "participant_uuid": context['uuid']})
+        )
+        # Preferences of these drafts were just saved, so the drafts stored in the browser can be discarded
+        context['saved_draft_keys'] = self.request.session.pop(saved_drafts_key(self.event), [])
         context['categories'] = self.event.akcategory_set.all().annotate(
                 has_saved_preferences=Exists(
                         AKPreference.objects.filter(
@@ -184,11 +295,16 @@ class DeleteInformationAndPreferencesView(EventSlugRedirectWhenInactiveMixin,
         key = uuid_key(self.event)
         if key in self.request.session:
             del self.request.session[key]
-        return reverse_lazy("dashboard:dashboard_event", kwargs={"slug": self.event.slug})
+        return reverse_lazy("poll:deleted", kwargs={"event_slug": self.event.slug})
 
-    def delete(self, request, *args, **kwargs):
+    def form_valid(self, form):
+        # Since Django 4.0, DeleteView deletes in form_valid (delete() is only called for DELETE requests)
+        participant_uuid = self.object.uuid
+        response = super().form_valid(form)
+        # Only now that the deletion succeeded, let the next page discard the drafts stored in the browser
+        self.request.session[discard_drafts_key(self.event)] = draft_storage_prefix(self.event, participant_uuid)
         messages.success(self.request, _("Your information and preferences were deleted."))
-        return super().delete(request, *args, **kwargs)
+        return response
 
     def get_object(self, queryset=...):
         return EventParticipant.objects.get(uuid=self.request.session[uuid_key(self.event)])
@@ -235,6 +351,7 @@ class EnterPreferencesView(EventSlugRedirectWhenInactiveMixin, CheckSessionForPa
     def get_context_data(self, *, object_list=None, **kwargs):
         context = super().get_context_data(object_list=object_list, **kwargs)
         context['category'] = self.ak_category
+        context['draft_storage_key'] = draft_storage_key(self.event, self.get_object().uuid, self.ak_category)
         context['owned_aks'] = (self.ak_category.ak_set.filter(pk__in=self.get_object().owned_aks)
                                 .prefetch_related('owners'))
         ak_details = {ak.pk: ak for ak in self.ak_category.ak_set.prefetch_related('owners').all()}
@@ -287,6 +404,11 @@ class EnterPreferencesView(EventSlugRedirectWhenInactiveMixin, CheckSessionForPa
                     o.delete()
                     count_deleted += 1
 
+        # Let the overview page discard the draft of this category stored in the browser
+        key = saved_drafts_key(self.event)
+        draft_key = draft_storage_key(self.event, self.get_object().uuid, self.ak_category)
+        self.request.session[key] = sorted(set(self.request.session.get(key, [])) | {draft_key})
+
         messages.success(
                 self.request,
                 ngettext("%(count)d preference saved/updated.", "%(count)d preferences saved/updated.",
@@ -297,6 +419,69 @@ class EnterPreferencesView(EventSlugRedirectWhenInactiveMixin, CheckSessionForPa
                            count_deleted) % {"count": count_deleted}
         )
         return redirect(self.get_success_url())
+
+
+class PreferencesDeletedView(EventSlugRedirectWhenInactiveMixin, TemplateView):
+    """
+    View: Confirm that the participant information and preferences were deleted
+
+    Also discards the unsaved preferences of the deleted participant stored in the browser.
+    This is done here and not when submitting the deletion, so the drafts are kept if the deletion fails.
+    """
+    template_name = "AKPreference/poll_deleted.html"
+
+    def get(self, request, *args, **kwargs):
+        prefix = request.session.pop(discard_drafts_key(self.event), None)
+        if prefix is None:
+            # Only shown directly after deleting
+            return redirect(reverse_lazy("dashboard:dashboard_event", kwargs={"slug": self.event.slug}))
+        return self.render_to_response(self.get_context_data(draft_storage_prefix=prefix, **kwargs))
+
+
+class ResumePollView(EventSlugRedirectWhenInactiveMixin, TemplateView):
+    """
+    View: Continue the preference poll as an existing participant using their personal link
+
+    The link contains the non-guessable uuid of the participant. Confirming stores the uuid in the session,
+    e.g., to continue on another device or after the session expired.
+
+    The participant is only stored on POST after an explicit confirmation: Otherwise, anyone could send a link
+    that silently makes the session of the victim use another participant, and the victim would then enter their
+    information and preferences into a record the sender of the link can read.
+    """
+    template_name = "AKPreference/poll_resume.html"
+    participant = None
+
+    def _load_participant(self):
+        self.participant = self.event.eventparticipant_set.filter(uuid=self.kwargs["participant_uuid"]).first()
+        return self.participant
+
+    def _invalid_link(self):
+        messages.warning(self.request, _("This link is not valid (anymore). Please start again."))
+        return redirect(reverse_lazy("poll:start", kwargs={"event_slug": self.event.slug}))
+
+    def get(self, request, *args, **kwargs):
+        if self._load_participant() is None:
+            return self._invalid_link()
+        if request.session.get(uuid_key(self.event)) == str(self.participant.uuid):
+            # Already continuing as this participant, nothing to confirm
+            return redirect(reverse_lazy("poll:overview", kwargs={"event_slug": self.event.slug}))
+        return super().get(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["participant"] = self.participant
+        context["replaces_other_participant"] = uuid_key(self.event) in self.request.session
+        return context
+
+    def post(self, request, *args, **kwargs):
+        if self._load_participant() is None:
+            return self._invalid_link()
+        # Use a new session key when switching to another participant (protection against session fixation)
+        request.session.cycle_key()
+        request.session[uuid_key(self.event)] = str(self.participant.uuid)
+        messages.success(request, _("Welcome back! You can continue entering your preferences."))
+        return redirect(reverse_lazy("poll:overview", kwargs={"event_slug": self.event.slug}))
 
 
 @status_manager.register(name="preferences")

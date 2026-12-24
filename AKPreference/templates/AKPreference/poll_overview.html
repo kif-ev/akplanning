@@ -10,6 +10,10 @@
 
 {% block title %}{% trans "AKs" %}: {{ event.name }} - {% trans "Preferences" %}{% endblock %}
 
+{% block imports %}
+    <script src="{% static 'AKPreference/js/poll_autosave.js' %}"></script>
+{% endblock %}
+
 {% block breadcrumbs %}
     {% include "AKPreference/poll_breadcrumbs.html" %}
     <li class="breadcrumb-item active">{% trans "AK Preference Poll" %}</li>
@@ -22,7 +26,26 @@
         <h2>{% trans 'AK Preference Poll' %}</h2>
     {% endblock %}
 
-    UUID: {{ uuid }}
+    <div class="card mt-3">
+        <div class="card-body">
+            <h5 class="card-title">{% fa6_icon "bookmark" %} {% trans "Your personal link" %}</h5>
+            <p class="card-text">
+                {% trans "Bookmark or save this link to continue later or on another device." %}
+                <br>
+                <small class="text-muted">
+                    {% trans "Anyone with this link can see and change your information and preferences. Do not share it." %}
+                </small>
+            </p>
+            <div class="input-group">
+                <input type="text" class="form-control" id="poll-resume-url" value="{{ resume_url }}" readonly
+                       aria-label="{% trans 'Your personal link' %}">
+                <button class="btn btn-outline-secondary" type="button" id="poll-resume-url-copy"
+                        data-copied-label="{% trans 'Copied!' %}">
+                    {% fa6_icon "copy" %} {% trans "Copy" %}
+                </button>
+            </div>
+        </div>
+    </div>
 
     <h3 class="mt-3">{% trans "Enter Preferences" %}</h3>
 
@@ -56,3 +79,13 @@
 
 {% endblock %}
 
+{% block bottom_script %}
+    {{ saved_draft_keys|json_script:"poll-saved-draft-keys" }}
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            // Preferences of these categories were just saved, the drafts stored in this browser are not needed anymore
+            pollAutosave.discardDrafts(JSON.parse(document.getElementById('poll-saved-draft-keys').textContent));
+            pollAutosave.initCopyButton('poll-resume-url', 'poll-resume-url-copy');
+        });
+    </script>
+{% endblock %}
