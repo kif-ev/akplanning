@@ -3,6 +3,7 @@
 # For the full list of built-in configuration values, see the documentation:
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 import os
+import shutil
 import sys
 
 import django
@@ -58,11 +59,19 @@ source_suffix = {
 
 # -- Extension Conf ----
 
+# Resolve in-page links like [Reporting Bugs](#reporting-bugs) to the headings of the
+# included Markdown files instead of to same-named labels of other projects.
+myst_heading_anchors = 3
+
 autodoc_member_order = 'bysource'
 autodoc_inherit_docstrings = False
 
 apidoc_module_dir = '../'
 apidoc_output_dir = 'code'
+# sphinx-apidoc overwrites the pages of existing modules but never removes those of deleted ones,
+# which then fail to import and are in no toctree. The directory is generated (and gitignored), so
+# start from an empty one on every build.
+shutil.rmtree(os.path.join(os.path.dirname(os.path.abspath(__file__)), apidoc_output_dir), ignore_errors=True)
 apidoc_excluded_paths = ['*/migrations',
                          'AKPlanning/',
                          'manage.py',
@@ -80,5 +89,4 @@ apidoc_project = project
 # -- Options for HTML output -------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 
-html_static_path = ['_static']
 html_theme = 'sphinx_rtd_theme'
