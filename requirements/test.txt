@@ -1,4 +1,4 @@
 # Testing
 unittest-xml-reporting==4.0.0
-coverage==7.18.0
+coverage==7.18.1
 beautifulsoup4==4.15.0
